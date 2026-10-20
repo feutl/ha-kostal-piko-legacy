@@ -2,6 +2,38 @@
 
 This document outlines the correct process for creating releases of the Kostal Piko Legacy integration.
 
+## Compatibility and support metadata updates (no new release)
+
+New test evidence does not itself require a new integration version. The
+October 20, 2026 checks verified the unchanged integration 1.4.0 on HA
+2026.10.2. Keep its version and existing tag unchanged when publishing only
+documentation, development/test tooling, and HACS support metadata.
+
+The maintainer selected HA 2026.3.0 as the minimum supported version on
+October 20, 2026. This update raises `hacs.json` from 2021.12.0 accordingly;
+announce that older HA installations must upgrade. This does not change
+the integration's runtime code or retroactively alter its existing release tag.
+HA 2026.10.2 is the latest tested version, not the support minimum. Keep the
+known options-selection failure on 2026.3.0 visible in compatibility notes.
+
+Before committing or pushing this update:
+
+- Review the diff and include the new development guide, `dev/`, and
+  `scripts/ha-dev.sh` together; tracked documentation alone is insufficient to
+  reproduce the checks.
+- Keep `.local/`, `.venv/`, accounts, credentials, database files, and backups
+  out of the commit.
+- Record exact HA, integration, and library versions, test date, scope, and
+  limitations. Do not turn simulator results into a blanket hardware guarantee.
+- Follow the commands in [DEVELOPMENT.md](DEVELOPMENT.md#6-validation) for
+  runtime or test-tooling changes; documentation-only edits need no HA rerun.
+- Review [the open verification gaps](DEVELOPMENT.md#remaining-verification-and-documentation-gaps).
+  The HACS minimum is now 2026.3.0; keep that requirement consistent with
+  the README and distinguish it from the exact versions actually tested.
+- Check `git diff --check` and review `git status --short` before staging.
+- Commit/push only after maintainer approval; do not retag 1.4.0 or create a
+  new GitHub release just to publish this compatibility evidence.
+
 ## Release Checklist
 
 Follow these steps **in order** to create a new release:

@@ -5,6 +5,38 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] - 2026-10-20
+
+### Added
+- Isolated rootless Podman development instance using Home Assistant 2026.10.2
+- Local start, stop, restart, logs, status, configuration-check, and removal commands
+- Read-only integration mount and Git-ignored persistent test configuration
+- Local testing instructions, version switching, and test-data safety notes
+- Hardware-free Piko HTTP simulator with editable synthetic readings for all 20 sensors
+- Simulator lifecycle commands, real-library parser tests, and a disposable HA entity smoke test
+- Rebuild guide covering local environment prerequisites, simulator architecture,
+  validation, lifecycle, troubleshooting, and test-data safety
+- Automated HA coordinator refresh, unload/reload, and options-selection checks
+
+### Changed
+- **BREAKING (support policy):** Raised the minimum Home Assistant version in
+  HACS from 2021.12.0 to 2026.3.0. Older HA versions
+  are no longer supported; upgrade HA before installing this repository update.
+  The known 2026.3.0 options-selection limitation remains documented;
+  2026.10.2 is the latest tested version and passes the expanded suite.
+- Upgraded the local HA test baseline from 2026.3.0 to 2026.10.2; integration
+  1.4.0 passed configuration validation, seven parser tests, all 20 sensor
+  entities, refresh, reload, and options selection without integration code changes
+- Documented the full HA restart/browser check, exact compatibility evidence,
+  options reload instructions, and remaining verification gaps
+- Corrected unsupported offline-detection claims and obsolete roadmap status;
+  documented the historical HACS minimum separately from tested versions
+- Tested older HA versions in disposable containers: 2021.12.0 fails integration
+  import (missing `UnitOfElectricCurrent`); 2026.3.0 passes setup, refresh, and
+  reload but fails the four-sensor options selection assertion
+- Added a compatibility-only publishing checklist and version-aware,
+  privacy-conscious bug reporting guidance
+
 ## [1.4.0] - 2026-04-09
 
 ### Added

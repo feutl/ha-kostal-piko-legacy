@@ -1,0 +1,12 @@
+homeassistant:
+  name: Kostal Local Test
+
+config:
+frontend:
+history:
+my:
+
+logger:
+  default: warning
+  logs:
+    custom_components.kostal: debug

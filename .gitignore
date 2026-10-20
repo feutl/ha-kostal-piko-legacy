@@ -31,6 +31,9 @@ htmlcov/
 .vscode/*
 !.vscode/settings.json
 
+# Local Home Assistant configuration, credentials, and database
+.local/
+
 # macOS
 .DS_Store
 

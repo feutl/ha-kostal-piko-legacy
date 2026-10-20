@@ -11,11 +11,27 @@ assignees: ''
 A clear and concise description of what the bug is.
 
 **Any errors**
+Paste relevant logs with passwords, access tokens, host addresses, and device
+serial numbers removed.
+
 ```
 error here
 ```
 
-**Config yaml**
+**Versions and inverter**
+- Home Assistant version:
+- Kostal Piko (Legacy) integration version:
+- Installation method (HACS, manual, or development mount):
+- Inverter model and firmware (if known):
+- BA hardware installed:
+- Selected sensors:
+
+**Steps to reproduce**
+Include expected behavior, actual behavior, and whether reloading changes it.
+
+**Configuration (only if relevant; redact secrets)**
+Do not attach complete HA configuration, `.storage`, databases, or backups.
+
 ```
 yaml here
 ```

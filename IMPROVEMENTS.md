@@ -2,6 +2,43 @@
 
 This document outlines planned improvements for the Kostal Piko Legacy integration. Each item can be tackled independently and tested before moving to the next.
 
+## Current verification and open gaps
+
+**Reviewed:** October 20, 2026. Integration 1.4.0 passes the documented simulator
+checks on HA 2026.10.2 without integration source changes. Full HA restart and
+the existing simulator device were also checked in the browser.
+
+See [the verification gap register](DEVELOPMENT.md#remaining-verification-and-documentation-gaps)
+for the resolved support-floor decision, hardware testing, offline behavior, BA zero
+readings, lifecycle isolation, installation testing, and CI coverage.
+The design snippets below are proposals or historical notes, not tested
+drop-in implementations; recheck them against the coordinator-based code
+before implementing them.
+
+**Support policy:** Home Assistant 2026.3.0 is the minimum supported version
+and is declared in HACS. Older-version failures remain documented as evidence,
+not as a commitment to backport fixes.
+HA 2026.3.0 has a known options-selection test failure; HA 2026.10.2 is the
+latest tested version and passes the expanded suite.
+
+## Completed: Local Development Environment
+
+**Added:** October 20, 2026 (unreleased)
+
+- Rootless Podman instance with Home Assistant 2026.10.2 and a localhost-only web port
+- Integration source mounted read-only; restart to test code changes without reinstalling
+- Separate persistent test configuration, credentials, and history excluded from Git
+- Configuration validation and debug logs available through the development helper
+- Verified Home Assistant startup and Kostal user configuration flow
+- Hardware-free HTTP simulator with live-editable readings for three PV strings,
+  three AC phases, and optional BA sensors
+- Real-library parser tests and a disposable HA config-flow/entity smoke test
+- Integration 1.4.0 verified on HA 2026.10.2 with seven parser tests, all 20
+  sensors, coordinator refresh, unload/reload, and options selection plus reload;
+  no integration source changes required
+- Sensor and options-flow testing can use the simulator; real firmware behavior
+  still requires a physical inverter
+
 ---
 
 ## ✅ Completed in v1.4.0
@@ -16,7 +53,8 @@ Key achievements:
 - Removed manual update methods in favor of coordinator pattern
 - Automatic retry logic and error handling with `UpdateFailed` exceptions
 - More efficient updates - prevents duplicate fetches
-- Sensors properly show unavailable when inverter is offline
+- CoordinatorEntity reports unavailable when the coordinator detects failure;
+  upstream cached readings can prevent detection of an offline inverter
 - Tested and verified working with real inverter
 
 ### ✅ Error Handling Improvements (Priority 2.1) 
@@ -24,8 +62,8 @@ Key achievements:
 
 - Comprehensive error handling throughout data update flow
 - Better exception logging and error messages
-- Graceful recovery when inverter comes back online
-- Proper availability management through CoordinatorEntity
+- Recovery and availability use CoordinatorEntity; end-to-end outage detection
+  still needs verification because the library can retain cached readings
 
 ---
 
@@ -75,7 +113,7 @@ self.hass.async_create_task(self._asyncadd_sensors(sensors, piko))
 **Status:** COMPLETED in v1.3.1-rc.3  
 **File:** `custom_components/kostal/sensor.py`  
 **Action:** Removed deprecated `@Throttle` decorator  
-**Note:** Throttling still handled by `piko_holder.py`  
+**Historical note:** Superseded in v1.4.0 by coordinator polling; `piko_holder.py` is no longer used.
 **Testing:** ✅ Sensors update correctly every 30 seconds
 
 ---
@@ -92,11 +130,11 @@ self.hass.async_create_task(self._asyncadd_sensors(sensors, piko))
 **Status:** COMPLETED in v1.4.0  
 **File:** `custom_components/kostal/sensor.py`  
 **Action:** Added error handling to sensor updates:
-- Initialize `_attr_available = True` in `__init__()`
-- Wrap `_update()` method in try-except block
-- Set `_attr_available = False` on errors
-- Log errors with sensor type and exception details
-**Testing:** ✅ Sensors gracefully handle inverter offline/network failures
+- Coordinator fetch errors are logged and raised as `UpdateFailed`
+- `CoordinatorEntity` supplies availability based on coordinator success
+- Manual `_update()` and `_attr_available` handling are not used in v1.4.0
+**Verification gap:** Upstream swallowed errors/cached data can prevent
+unavailable states; real outage behavior is not certified by the simulator checks.
 
 ---
 
@@ -607,7 +645,7 @@ After each change, perform these tests:
 - [ ] Device page shows correct info
 - [ ] Integration can be removed cleanly
 - [ ] Check logs for warnings/errors
-- [ ] Test with inverter offline (sensors become unavailable)
+- [ ] Test with inverter offline; check for stale cached readings and whether sensors become unavailable
 - [ ] Test with inverter back online (sensors recover)
 
 ---
@@ -616,9 +654,10 @@ After each change, perform these tests:
 
 Track version changes:
 - **1.2.0** - Baseline release
-- **1.3.0** - Current version (English-only, removed translations) ✅
-- **1.4.0** - Planned (after removing deprecated code)
-- **2.0.0** - Planned (after DataUpdateCoordinator implementation)
+- **1.3.0** - Historical release (English-only, removed translations)
+- **1.3.1** - Released modernization and options-flow fixes
+- **1.4.0** - Current release; DataUpdateCoordinator implemented
+- **Unreleased** - Local simulator tooling and HA 2026.10.2 verification
 
 ---
 
@@ -640,5 +679,5 @@ Ideas for future versions:
 - Add inverter configuration entities
 - Add service to refresh data on demand
 - Add support for multiple inverters
-- Create unit tests
+- Expand existing parser and HA smoke tests to cover the verification gaps above
 - Add GitHub Actions for validation
