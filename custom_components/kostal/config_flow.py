@@ -1,168 +1,283 @@
-"""Adds config flow for Kostal."""
+"""Configuration, reconfiguration, and options for legacy Kostal Piko devices."""
 
 import logging
-import voluptuous as vol
+from typing import Any
 
-from kostalpiko.kostalpiko import Piko
-
-from requests.exceptions import HTTPError, ConnectTimeout
-
-from homeassistant import config_entries
 import homeassistant.helpers.config_validation as cv
-
-from homeassistant.const import (
-    CONF_NAME,
-    CONF_HOST,
-    CONF_USERNAME,
-    CONF_PASSWORD,
-    CONF_MONITORED_CONDITIONS,
+import voluptuous as vol
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlowWithReload,
 )
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import (
+    CONF_HOST,
+    CONF_MONITORED_CONDITIONS,
+    CONF_NAME,
+    CONF_PASSWORD,
+    CONF_USERNAME,
+)
+from homeassistant.core import callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import slugify
 
-from .const import DOMAIN, DEFAULT_NAME, SENSOR_TYPES
-
-SUPPORTED_SENSOR_TYPES = list(SENSOR_TYPES)
-
-DEFAULT_MONITORED_CONDITIONS = [
-    "current_power",
-    "total_energy",
-    "daily_energy",
-    "status",
-]
+from . import async_get_entry_serial
+from .client import PikoAuthError, PikoClient, PikoError, PikoSnapshot, normalize_host
+from .const import (
+    CONF_POLL_INTERVAL,
+    CONF_REQUEST_TIMEOUT,
+    DEFAULT_NAME,
+    DEFAULT_POLL_INTERVAL,
+    DEFAULT_REQUEST_TIMEOUT,
+    DOMAIN,
+    MAX_POLL_INTERVAL,
+    MAX_REQUEST_TIMEOUT,
+    MIN_POLL_INTERVAL,
+    MIN_REQUEST_TIMEOUT,
+    SENSOR_TYPES,
+)
 
 _LOGGER = logging.getLogger(__name__)
+DEFAULT_MONITORED_CONDITIONS = ["current_power", "total_energy", "daily_energy", "status"]
 
 
-@callback
-def kostal_entries(hass: HomeAssistant):
-    """Return the hosts for the domain."""
-    return set(
-        (entry.data[CONF_HOST]) for entry in hass.config_entries.async_entries(DOMAIN)
-    )
+def _settings_schema(defaults: dict[str, Any]) -> dict:
+    """Use the same validated ranges for initial setup and subsequent options."""
+    return {
+        vol.Optional(
+            CONF_POLL_INTERVAL,
+            default=defaults.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL),
+        ): vol.All(vol.Coerce(int), vol.Range(min=MIN_POLL_INTERVAL, max=MAX_POLL_INTERVAL)),
+        vol.Optional(
+            CONF_REQUEST_TIMEOUT,
+            default=defaults.get(CONF_REQUEST_TIMEOUT, DEFAULT_REQUEST_TIMEOUT),
+        ): vol.All(vol.Coerce(int), vol.Range(min=MIN_REQUEST_TIMEOUT, max=MAX_REQUEST_TIMEOUT)),
+    }
 
 
-class KostalConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Handle a config flow for Kostal piko."""
+def _sensor_choices(snapshot: PikoSnapshot | None) -> dict[str, str]:
+    """Explain unsupported or currently missing readings without hiding old selections."""
+    detected = snapshot.values.keys() | snapshot.ba_values.keys() if snapshot else set()
+    return {
+        key: str(description[0])
+        + (" (not detected; unavailable)" if snapshot and key not in detected else "")
+        for key, description in SENSOR_TYPES.items()
+    }
+
+
+class KostalConfigFlow(ConfigFlow, domain=DOMAIN):
+    """Validate connection and identity before creating or changing an entry."""
 
     VERSION = 1
 
-    def __init__(self):
-        """Initialize."""
-        self._errors = {}
+    def __init__(self) -> None:
+        """Retain validated connection data while the user selects sensors."""
+        self._connection: dict[str, Any] = {}
+        self._snapshot: PikoSnapshot | None = None
+        self._title = DEFAULT_NAME
 
-    def _host_in_configuration_exists(self, host) -> bool:
-        """Return True if site_id exists in configuration."""
-        if host in kostal_entries(self.hass):
-            return True
-        return False
-
-    def _check_host(self, host, username, password) -> bool:
-        """Check if we can connect to the kostal inverter."""
-        piko = Piko(host, username, password)
+    async def _validate(
+        self,
+        data: dict[str, Any],
+        *,
+        entry: ConfigEntry | None = None,
+    ) -> tuple[PikoSnapshot | None, dict[str, str]]:
+        """Check full page parsing, duplicate origins, and unchanged device identity."""
         try:
-            response = piko._get_info()
-        except (ConnectTimeout, HTTPError):
-            self._errors[CONF_HOST] = "could_not_connect"
-            return False
+            host = normalize_host(data[CONF_HOST])
+            for other in self._async_current_entries():
+                if other is not entry and normalize_host(other.data[CONF_HOST]) == host:
+                    return None, {"base": "host_exists"}
+            client = PikoClient(
+                async_get_clientsession(self.hass),
+                host,
+                data[CONF_USERNAME],
+                data[CONF_PASSWORD],
+                timeout=data.get(CONF_REQUEST_TIMEOUT, DEFAULT_REQUEST_TIMEOUT),
+            )
+            snapshot = await client.async_update()
+        except PikoAuthError:
+            return None, {"base": "invalid_auth"}
+        except PikoError as err:
+            _LOGGER.warning("Inverter validation failed: %s", err)
+            return None, {"base": "could_not_connect"}
+        if entry is not None:
+            expected = async_get_entry_serial(self.hass, entry)
+            if expected is None:
+                return None, {"base": "identity_unavailable"}
+            if snapshot.info.serial != expected:
+                return None, {"base": "wrong_device"}
+        for other in self._async_current_entries():
+            if (
+                other is not entry
+                and async_get_entry_serial(self.hass, other) == snapshot.info.serial
+            ):
+                return None, {"base": "already_configured"}
+        data[CONF_HOST] = host
+        return snapshot, {}
 
-        return True
-
-    async def async_step_user(self, user_input=None):
-        """Handle the initial step."""
-        errors = {}
-
+    async def async_step_user(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Connect first, then offer sensor choices annotated with actual capabilities."""
+        errors: dict[str, str] = {}
         if user_input is not None:
-
-            name = slugify(user_input.get(CONF_NAME, DEFAULT_NAME))
-            if self._host_in_configuration_exists(user_input[CONF_HOST]):
-                self._errors[CONF_HOST] = "host_exists"
-            else:
-                host = user_input[CONF_HOST]
-                username = user_input[CONF_USERNAME]
-                password = user_input[CONF_PASSWORD]
-                conditions = user_input[CONF_MONITORED_CONDITIONS]
-                can_connect = await self.hass.async_add_executor_job(
-                    self._check_host, host, username, password
-                )
-                if can_connect:
-                    return self.async_create_entry(
-                        title=name,
-                        data={
-                            CONF_HOST: host,
-                            CONF_USERNAME: username,
-                            CONF_PASSWORD: password,
-                            CONF_MONITORED_CONDITIONS: conditions,
-                        },
+            snapshot, errors = await self._validate(user_input)
+            if snapshot is not None:
+                self._title = slugify(user_input.get(CONF_NAME, DEFAULT_NAME))
+                self._connection = {
+                    key: value
+                    for key, value in user_input.items()
+                    if key not in (CONF_NAME, CONF_MONITORED_CONDITIONS)
+                }
+                self._snapshot = snapshot
+                await self.async_set_unique_id(snapshot.info.serial)
+                self._abort_if_unique_id_configured()
+                # Existing YAML and programmatic callers already supply a selection.
+                if CONF_MONITORED_CONDITIONS in user_input:
+                    return await self.async_step_sensors(
+                        {CONF_MONITORED_CONDITIONS: user_input[CONF_MONITORED_CONDITIONS]}
                     )
-        else:
-            user_input = {}
-            user_input[CONF_NAME] = DEFAULT_NAME
-            user_input[CONF_HOST] = "http://"
-            user_input[CONF_USERNAME] = ""
-            user_input[CONF_PASSWORD] = ""
-            user_input[CONF_MONITORED_CONDITIONS] = DEFAULT_MONITORED_CONDITIONS
-
-        default_monitored_conditions = (
-            [] if self._async_current_entries() else DEFAULT_MONITORED_CONDITIONS
-        )
-        setup_schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_NAME, default=user_input.get(CONF_NAME, DEFAULT_NAME)
-                ): str,
-                vol.Required(CONF_HOST, default=user_input[CONF_HOST]): str,
-                vol.Required(
-                    CONF_USERNAME, description={"suggested_value": "pvserver"}
-                ): str,
-                vol.Required(CONF_PASSWORD, default=user_input[CONF_PASSWORD]): str,
-                vol.Required(
-                    CONF_MONITORED_CONDITIONS, default=default_monitored_conditions
-                ): cv.multi_select(SUPPORTED_SENSOR_TYPES),
-            }
-        )
-
+                return await self.async_step_sensors()
+        defaults = user_input or {}
         return self.async_show_form(
-            step_id="user", data_schema=setup_schema, errors=self._errors
+            step_id="user",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_NAME, default=defaults.get(CONF_NAME, DEFAULT_NAME)): str,
+                    vol.Required(CONF_HOST, default=defaults.get(CONF_HOST, "http://")): str,
+                    vol.Required(
+                        CONF_USERNAME, default=defaults.get(CONF_USERNAME, "pvserver")
+                    ): str,
+                    vol.Required(CONF_PASSWORD): str,
+                    **_settings_schema(defaults),
+                }
+            ),
+            errors=errors,
         )
 
-    async def async_step_import(self, user_input=None):
-        """Import a config entry."""
-        if self._host_in_configuration_exists(user_input[CONF_HOST]):
-            return self.async_abort(reason="host_exists")
-        return await self.async_step_user(user_input)
-
-    @staticmethod
-    def async_get_options_flow(config_entry):
-        """Return the options flow handler for this config entry."""
-        return KostalOptionsFlowHandler(config_entry)
-
-
-class KostalOptionsFlowHandler(config_entries.OptionsFlow):
-    """Handle Kostal options flow."""
-
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        """Initialize Kostal options flow."""
-        self._config_entry = config_entry
-
-    async def async_step_init(self, user_input=None):
-        """Manage the options."""
+    async def async_step_sensors(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Create the entry without discarding explicitly selected optional sensors."""
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
-
-        current_conditions = self._config_entry.options.get(
-            CONF_MONITORED_CONDITIONS,
-            self._config_entry.data.get(
-                CONF_MONITORED_CONDITIONS, DEFAULT_MONITORED_CONDITIONS
+            return self.async_create_entry(
+                title=self._title,
+                data={**self._connection, **user_input},
+            )
+        return self.async_show_form(
+            step_id="sensors",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_MONITORED_CONDITIONS,
+                        default=DEFAULT_MONITORED_CONDITIONS,
+                    ): cv.multi_select(_sensor_choices(self._snapshot)),
+                }
             ),
         )
 
-        options_schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_MONITORED_CONDITIONS, default=current_conditions
-                ): cv.multi_select(SUPPORTED_SENSOR_TYPES),
-            }
+    async def async_step_import(self, user_input: dict[str, Any]) -> ConfigFlowResult:
+        """Validate YAML imports through the same connection and identity checks."""
+        return await self.async_step_user(user_input)
+
+    async def async_step_reconfigure(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Change address or credentials only when they still identify the same inverter."""
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            conf = {**entry.data, **entry.options, **user_input}
+            snapshot, errors = await self._validate(conf, entry=entry)
+            if snapshot is not None:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    unique_id=snapshot.info.serial,
+                    data_updates={
+                        key: conf[key] for key in (CONF_HOST, CONF_USERNAME, CONF_PASSWORD)
+                    },
+                )
+        defaults = {**entry.data, **(user_input or {})}
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_HOST, default=defaults[CONF_HOST]): str,
+                    vol.Required(CONF_USERNAME, default=defaults[CONF_USERNAME]): str,
+                    vol.Required(CONF_PASSWORD): str,
+                }
+            ),
+            errors=errors,
         )
 
-        return self.async_show_form(step_id="init", data_schema=options_schema)
+    async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
+        """Ask for replacement credentials after authentication is rejected."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Reauthenticate without changing the inverter identity or selected sensors."""
+        entry = self._get_reauth_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            conf = {**entry.data, **entry.options, **user_input}
+            snapshot, errors = await self._validate(conf, entry=entry)
+            if snapshot is not None:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    unique_id=snapshot.info.serial,
+                    data_updates=user_input,
+                )
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_USERNAME, default=entry.data[CONF_USERNAME]): str,
+                    vol.Required(CONF_PASSWORD): str,
+                }
+            ),
+            errors=errors,
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> KostalOptionsFlow:
+        """Use HA's entry-bound automatic reload helper."""
+        return KostalOptionsFlow()
+
+
+class KostalOptionsFlow(OptionsFlowWithReload):
+    """Update selected sensors and bounded network settings, then reload automatically."""
+
+    async def async_step_init(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Show last-known capabilities and preserve settings not edited here."""
+        if user_input is not None:
+            return self.async_create_entry(
+                title="",
+                data={**self.config_entry.options, **user_input},
+            )
+        conf = {**self.config_entry.data, **self.config_entry.options}
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        snapshot = coordinator.data if coordinator else None
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_MONITORED_CONDITIONS,
+                        default=conf.get(CONF_MONITORED_CONDITIONS, DEFAULT_MONITORED_CONDITIONS),
+                    ): cv.multi_select(_sensor_choices(snapshot)),
+                    **_settings_schema(conf),
+                }
+            ),
+        )

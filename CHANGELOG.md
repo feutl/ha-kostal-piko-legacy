@@ -5,7 +5,47 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] - 2026-10-20
+## [2.0.0-alpha.1] - 2026-10-20
+
+> **Alpha prerelease: NOT TESTED ON REAL HARDWARE.** Verification uses synthetic
+> inverter responses and local HA containers only. Back up before installing.
+
+### Changed
+- Replaced `kostalpiko` with an integration-owned async HTTP client and Python
+  standard-library HTML parser; the manifest now has no pip requirements
+- Preserved all five known string/phase layouts, config entry data, serial-based
+  device identifiers, sensor names, and sensor unique IDs
+- Removed the unused `PikoHolder`, blocking requests, and global dispatcher setup;
+  sensor setup is now awaited and entry-local
+- Fixed the HA 2026.3.0 options/reload regression and cross-entry subscription risk
+- Standard-page request/parsing failures now make sensors unavailable and recover
+  on fresh readings; requests have timeouts, response limits, and no redirects
+- Fixed zero BA readings; missing or failed optional BA data no longer emits
+  strings in watt sensors or retains cached optional values
+- Added credential reauthentication, 19 parser/HTTP tests, expanded HA fault and
+  lifecycle tests, a ZIP/checksum builder, and clean-container package matrix
+- Packaged alpha tested on HA 2026.3.0 and 2026.10.2 without `kostalpiko`
+  installed; physical-inverter validation remains required before stable release
+- Existing development entry upgraded from 1.4.0 to the prerelease and checked in the
+  browser after restart: same device ID, 20 entities, and expected readings
+- Real simulator stop/start verified unavailable and recovery states through
+  the running instance's scheduled polling, without an integration reload
+- Added automatic options reload and configurable polling (10-300 seconds,
+  default 30) and per-request timeout (5-120 seconds, default 15)
+- Added serial-safe connection reconfiguration and duplicate-device protection,
+  including offline legacy identity recovery from the device registry
+- Split setup into connection validation and capability-annotated sensor selection;
+  missing readings remain selectable for temporarily offline optional hardware
+- Added allowlisted diagnostics excluding addresses, credentials, device identity,
+  readings, raw pages, and exception messages
+- Added separate-process 1.4.0-to-alpha upgrade regression tests for entry/device/
+  entity identity, custom names/IDs, disabled entities, recorder sum continuity,
+  daily energy reset, and hourly statistics
+- Added pinned local Ruff/Pyright checks against real HA 2026.3.0 types;
+  CI remains explicitly deferred
+- Added packaged English custom-integration translations, parity validation with
+  strings.json and HA translation-loading regression checks; browser validation
+  exposed raw setting keys when only strings.json was present
 
 ### Added
 - Isolated rootless Podman development instance using Home Assistant 2026.10.2

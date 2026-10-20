@@ -1,4 +1,4 @@
-"""Serve synthetic legacy Piko HTML for the real kostalpiko HTTP parser."""
+"""Serve synthetic legacy Piko HTML for integration client tests."""
 
 import argparse
 import base64
@@ -53,7 +53,7 @@ def load_data(path: Path) -> dict[str, str | int | float]:
 
 
 def render_page(path: str, data: dict[str, str | int | float]) -> str:
-    """Match the library's positional XPath selectors, not an actual device UI."""
+    """Reproduce positional legacy table cells, not an actual device UI."""
     if path == "/Solar2.fhtml":
         serial = escape(str(data["serial"]))
         model = escape(str(data["model"]))

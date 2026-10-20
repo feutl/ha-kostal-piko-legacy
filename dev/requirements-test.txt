@@ -1,1 +1,0 @@
-kostalpiko>=0.6

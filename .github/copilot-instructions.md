@@ -18,7 +18,7 @@ custom_components/kostal/
 ├── config_flow.py       # UI configuration (config flow + options flow)
 ├── const.py             # Constants and sensor type definitions
 ├── manifest.json        # Integration metadata
-├── piko_holder.py       # Data fetching and caching logic
+├── client.py            # Owned async HTTP client and standard-library HTML parser
 ├── sensor.py            # Sensor entity implementation
 └── strings.json         # UI strings (English only)
 ```
@@ -71,19 +71,20 @@ async_setup_platforms()           # Use async_forward_entry_setups()
 
 1. **Entry Setup** (`__init__.py`):
    - ConfigEntry triggers `async_setup_entry()`
-   - Creates `KostalInstance` with `PikoHolder`
-   - Starts async task to fetch initial data
-   - Forwards setup to sensor platform
+   - Creates an entry-owned client and DataUpdateCoordinator
+   - Awaits the first refresh and sensor platform setup
+   - Stores the coordinator in `entry.runtime_data`
 
 2. **Sensor Creation** (`sensor.py`):
-   - `async_setup_entry()` receives dispatcher signal
+   - `async_setup_entry()` reads its own entry's coordinator directly
    - Creates `PikoSensor` entities for monitored conditions
    - Each sensor registers with device info
 
-3. **Data Updates** (`piko_holder.py`):
-   - Throttled updates every 30 seconds
-   - Fetches data from inverter HTTP interface
-   - Caches data for sensors to access
+3. **Data Updates** (`client.py` and `__init__.py`):
+   - Coordinator polls every 30 seconds using HA's shared aiohttp session
+   - Standard-library HTML parser decodes the three legacy endpoints
+   - Failed standard-page polls raise; no stale success-shaped readings
+   - BA readings are optional and can be unavailable independently
 
 ### Configuration Flow
 
@@ -156,7 +157,7 @@ All sensors are grouped under a single device:
 ### Adding a New Sensor Type
 
 1. Add to `SENSOR_TYPES` in `const.py`
-2. Add handling in `sensor.py` `_update()` method
+2. Add parsing in `client.py` and expose the value through `sensor.py` `native_value`
 3. Update documentation in README.md
 4. Test with config flow and options flow
 
@@ -193,17 +194,16 @@ All sensors are grouped under a single device:
 
 ## Known Limitations
 
-1. **No DataUpdateCoordinator:** Still uses manual throttling (future improvement)
-2. **No diagnostics:** No device diagnostics integration yet
-3. **Limited error handling:** Network errors could be handled more gracefully
-4. **No retry logic:** Failed updates don't automatically retry
-5. **Fixed update interval:** Update interval is hard-coded at 30 seconds (not user-configurable)
+1. **Physical firmware coverage:** Synthetic tests do not certify all real layouts
+2. **Long-running statistics:** Controlled recorder replays pass; production duration/UX needs hardware
+3. **HACS delivery:** ZIP tests pass; actual HACS installation/update is not yet verified
+4. **CI deferred:** Run local package and lint/type checks; do not add CI without approval
 
 ## External Dependencies
 
-- **kostalpiko library:** Handles low-level HTTP communication with inverter
-- Must maintain compatibility with library's API
-- Library handles basic data parsing
+- The manifest has no pip requirements; do not reintroduce `kostalpiko`.
+- Use HA-provided aiohttp/voluptuous and Python's standard library.
+- `client.py` owns inverter communication and parsing; test it without pip installs.
 
 ## Useful Commands
 
@@ -224,10 +224,10 @@ hass --version
 ## Future Improvements
 
 See IMPROVEMENTS.md for detailed roadmap. Priority areas:
-1. Implement DataUpdateCoordinator pattern
-2. Add comprehensive error handling
-3. Add device diagnostics support
-4. Make update interval user-configurable (currently fixed at 30 seconds)
+1. Validate the owned client on real hardware before stable release
+2. Extend malformed/legacy HTML fixture coverage
+3. Validate diagnostics download and Energy dashboard with physical hardware
+4. Maintain automatic options reload, serial-safe reconfiguration, and bounded settings
 
 ## Notes for AI Assistants
 
@@ -236,5 +236,6 @@ See IMPROVEMENTS.md for detailed roadmap. Priority areas:
 - Follow existing code style and patterns
 - Test suggested changes thoroughly
 - Update documentation when making changes
+- Keep `strings.json` and `translations/en.json` identical; packaging validates parity
 - Consider backward compatibility for existing users
 - This integration targets 2026.x Home Assistant releases

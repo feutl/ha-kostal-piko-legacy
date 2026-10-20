@@ -1,5 +1,4 @@
 """Constants for the Kostal piko integration."""
-from datetime import timedelta
 
 from homeassistant.const import (
     UnitOfElectricCurrent,
@@ -12,7 +11,14 @@ DOMAIN = "kostal"
 
 DEFAULT_NAME = "Kostal Piko"
 
-MIN_TIME_BETWEEN_UPDATES = timedelta(seconds=30)
+CONF_POLL_INTERVAL = "poll_interval"
+CONF_REQUEST_TIMEOUT = "request_timeout"
+DEFAULT_POLL_INTERVAL = 30
+MIN_POLL_INTERVAL = 10
+MAX_POLL_INTERVAL = 300
+DEFAULT_REQUEST_TIMEOUT = 15
+MIN_REQUEST_TIMEOUT = 5
+MAX_REQUEST_TIMEOUT = 120
 
 SENSOR_TYPES = {
     "solar_generator_power": ["Solar generator power", UnitOfPower.WATT, "mdi:solar-power"],

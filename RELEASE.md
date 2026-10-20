@@ -2,6 +2,33 @@
 
 This document outlines the correct process for creating releases of the Kostal Piko Legacy integration.
 
+## Self-contained client alpha
+
+The `feature/self-contained-inverter-client` branch changes runtime behavior
+and prepares **2.0.0-alpha.1** in both version files. Unlike the earlier
+documentation-only update, this warrants a new version when published.
+Do not overwrite or retag 1.4.0.
+
+Before publishing:
+
+- Build and test the ZIP using [DEVELOPMENT.md](DEVELOPMENT.md#build-and-test-the-installable-zip).
+- Run `bash scripts/check-code.sh` locally; CI is intentionally deferred.
+- Verify 2026.3.0 and 2026.10.2 package tests with no `kostalpiko` installed.
+- Check persisted upgrade/recorder tests, custom entity/device IDs, automatic
+  options reload, reconfiguration, diagnostics privacy, BA zero and missing values,
+  outage/recovery, and reauthentication.
+- Record a real-inverter test (model/firmware and BA presence, without serial
+  or credentials) before promoting to stable.
+- Follow the ordered release checklist below; use a prerelease tag and
+  `--prerelease` for the alpha. Attach the generated ZIP and checksum.
+- Put **NOT TESTED ON REAL HARDWARE** prominently in release notes; alpha is for
+  hardware validation, not a production certification.
+- Explain that standard-page failures now report unavailable, optional BA may
+  independently be unavailable, redirects are not followed, settings reload
+  automatically, and legacy entries adopt their existing serial as entry unique ID.
+
+Building the local package does not commit, push, tag, or publish a release.
+
 ## Compatibility and support metadata updates (no new release)
 
 New test evidence does not itself require a new integration version. The
@@ -100,6 +127,7 @@ This project follows [Semantic Versioning](https://semver.org/):
 - **MAJOR.MINOR.PATCH** (e.g., 1.3.1)
 - **MAJOR.MINOR.PATCH-rc.X** for release candidates
 - **MAJOR.MINOR.PATCH-beta.X** for beta releases
+- **MAJOR.MINOR.PATCH-alpha.X** for alpha releases
 
 Examples:
 - `1.3.1` - Stable release

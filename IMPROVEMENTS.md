@@ -4,6 +4,43 @@ This document outlines planned improvements for the Kostal Piko Legacy integrati
 
 ## Current verification and open gaps
 
+### Self-contained client: 2.0.0-alpha.1 (October 20, 2026)
+
+**Not tested on real hardware.** This alpha is for maintainer/user hardware testing.
+
+- Removed the `kostalpiko` pip requirement and unused `piko_holder.py`.
+- Added an owned async client using HA's HTTP session and Python's HTML parser.
+- Preserved all five legacy layouts and existing serial/label-based unique IDs.
+- Replaced dispatcher-driven setup with awaited, entry-local sensor setup.
+- Fixed the earlier 2026.3.0 options-selection failure, zero BA values, and
+  stale-reading behavior on failed standard-page polls.
+- Added reauthentication, 19 parser/HTTP tests, and HA regression coverage for
+  reloads, two entries, optional BA, outages, malformed responses, and recovery.
+- Built a prerelease ZIP and tested extraction in clean HA 2026.3.0 and 2026.10.2
+  containers with no `kostalpiko` installed.
+- Physical inverter validation remains a release gate. The historical notes
+  and design snippets below are not current implementation instructions.
+
+### Completed locally for 2.0.0-alpha.1
+
+- HA-managed automatic options reload, with no competing update listener.
+- Polling interval 10-300 seconds (default 30) and per-request timeout 5-120
+  seconds (default 15), shared by initial configuration and options.
+- Same-serial address/credential reconfiguration and duplicate protection;
+  legacy/offline identity is recovered from the device registry.
+- Two-step setup with capability labels; optional missing sensors remain
+  selectable rather than being permanently removed.
+- Allowlisted diagnostics excluding connection/identity/raw measurement data.
+- Typed config flows and local pinned Ruff/Pyright checks against HA types.
+- Real 1.4.0-to-alpha process restart tests preserving registry customizations,
+  plus recorder daily-reset and hourly-statistics replay across persisted storage.
+
+These supersede the diagnostics/settings proposals below. Physical firmware,
+long-running production and the HACS delivery path still need maintainer testing.
+CI is deliberately deferred; all validation remains local.
+
+### Historical 1.4.0 evidence
+
 **Reviewed:** October 20, 2026. Integration 1.4.0 passes the documented simulator
 checks on HA 2026.10.2 without integration source changes. Full HA restart and
 the existing simulator device were also checked in the browser.
@@ -18,8 +55,8 @@ before implementing them.
 **Support policy:** Home Assistant 2026.3.0 is the minimum supported version
 and is declared in HACS. Older-version failures remain documented as evidence,
 not as a commitment to backport fixes.
-HA 2026.3.0 has a known options-selection test failure; HA 2026.10.2 is the
-latest tested version and passes the expanded suite.
+HA 2026.3.0's 1.4.0 options-selection failure is fixed in the alpha; HA 2026.10.2
+is the latest tested version, and both versions pass the alpha's expanded suite.
 
 ## Completed: Local Development Environment
 

@@ -1,8 +1,8 @@
 # Rebuilding the local Home Assistant test environment
 
 This guide describes the hardware-free development setup introduced on
-October 20, 2026. It runs the real Kostal integration and its HTTP parsing
-library against a synthetic inverter, without installing anything on a
+October 20, 2026. It runs the real Kostal integration and its owned HTTP
+client against a synthetic inverter, without installing anything on a
 production Home Assistant instance.
 
 This repository contains a **custom integration**, not a Supervisor add-on.
@@ -14,7 +14,8 @@ Supervisor, HACS, and inverter hardware are not required.
 - A Linux machine with Bash, Git, and a working **rootless Podman** installation.
   Install Podman using your distribution's instructions, including its rootless
   networking and user-namespace prerequisites.
-- Internet access for the initial HA image download and Python dependencies.
+- Internet access for HA images and optional developer/legacy-upgrade test tools.
+  The current integration and its parser/HA smoke tests require no pip installs.
 - Enough disk space for the HA image and local configuration/history.
 - Local TCP port **18123** available for the browser interface.
 - A checkout of this repository containing the development files listed below.
@@ -25,6 +26,32 @@ The helper explicitly uses Podman; having Docker installed is not a substitute.
 No Podman API socket, Compose service, host Python environment, or host Python
 packages are needed.
 
+### Current alpha
+
+**NOT TESTED ON REAL HARDWARE.** Synthetic test success is not hardware certification.
+
+Integration **2.0.0-alpha.1** has no pip requirements. Its ZIP is tested in clean
+HA **2026.3.0** and **2026.10.2** containers with `kostalpiko` explicitly
+confirmed absent. The suite covers 19 parser/HTTP tests and HA config flow,
+20 sensors, original unique IDs, refresh, automatic options reload, settings bounds,
+same-device reconfiguration, diagnostics privacy, repeated reloads, two-inverter
+isolation, zero/missing BA, HTTP/malformed-page recovery, and reauthentication.
+The current integration is extracted from the ZIP, not source-mounted.
+The persistent development instance was also rebuilt from the clean HA
+2026.10.2 image with this prerelease and no `kostalpiko` installed. Its existing
+device ID and 20 entities survived the restart; the browser showed
+the self-contained prerelease, 3600 W current power, and 12.5 kWh daily energy.
+Stopping the real simulator and waiting through normal polling made all 20
+browser readings unavailable; restarting it restored the readings on a
+subsequent scheduled poll without reloading the integration.
+After the configuration/diagnostics changes, the browser showed
+the prerelease version, the same device and 20 entities. The options form displayed
+translated sensor/network labels and automatic-reload guidance; submitting the
+unchanged settings succeeded and automatically reloaded the entry. English
+translations are now shipped explicitly, rather than relying on strings.json.
+
+### Historical 1.4.0 evidence
+
 Integration **1.4.0** was verified with Home Assistant **2026.10.2** and
 `kostalpiko` **0.6** on October 20, 2026, after upgrading the local instance
 from 2026.3.0. Configuration validation, all seven parser tests, creation of
@@ -33,9 +60,9 @@ followed by reload passed without integration source changes.
 The existing simulator entry also survived a full HA process restart; the
 browser showed version 1.4.0, one device, 20 entities, and readings including
 3600 W current power and 12.5 kWh daily energy afterward.
-The HA image tag is pinned by default, but the integration and test
-requirement use `kostalpiko>=0.6`, so future dependency resolution can differ.
-This is a reproducible workflow, not a fully locked dependency environment.
+The HA image tag is pinned by default. The current alpha replaces that external
+library with `custom_components/kostal/client.py`, using HA's `aiohttp` session
+and the standard-library HTML parser.
 
 ## 2. Architecture and isolation
 
@@ -46,7 +73,7 @@ Host browser
     v
 ha-kostal-dev container :8123
     |
-    | Kostal integration -> real kostalpiko library -> HTTP Basic authentication
+    | Kostal integration -> owned async HTTP client -> HTTP Basic authentication
     | http://127.0.0.1:8080
     v
 piko-kostal-dev container :8080
@@ -119,18 +146,17 @@ it manually is still required for interactive testing.
 
 ## 4. Why simulate the HTTP interface?
 
-The integration delegates device communication to `kostalpiko`. Rather than
-mocking the integration's Python objects, the simulator serves the three pages
-the real library requests:
+Rather than mocking integration objects, the simulator serves the three pages
+the integration-owned client requests:
 
 | Path | Parser contract reproduced |
 | --- | --- |
-| `/Solar2.fhtml` | Serial number and model in positional table XPath locations |
+| `/Solar2.fhtml` | Serial number and model in positional table cells |
 | `/index.fhtml` | 15 numeric cells with `bgcolor="#FFFFFF"` plus a status cell |
 | `/BA.fhtml` | Ordered `<b>` elements containing numeric readings with a trailing unit |
 
-For the standard page, 15 measurements plus status select the library's
-three-string/three-phase layout. The status is placed at the library's expected
+For the standard page, 15 measurements plus status select the
+three-string/three-phase layout. The status is placed at the expected
 second-table, eighth-row, third-cell location. For BA data, generator power is
 at index 5 and phase consumption at indices 8, 9, and 10.
 
@@ -143,7 +169,7 @@ This exercises the real path:
 
 ```text
 HA config flow -> HTTP validation -> config entry -> coordinator polling
-    -> kostalpiko HTML parsing -> device registration -> sensor entities
+    -> owned HTML parsing -> device registration -> sensor entities
 ```
 
 No production integration code is modified to enable simulation.
@@ -186,8 +212,8 @@ Fixture rules:
 For nighttime, set current power, all three AC phase powers, and string currents
 to zero, and set status to `"off"`. Adjust other fields as appropriate for your
 scenario; the simulator does not enforce electrical consistency between values.
-Use nonzero BA readings for routine tests: zero BA values can expose the
-integration's existing fallback handling rather than a simulator problem.
+Zero BA readings are supported and covered by the alpha tests. Missing BA
+hardware is simulated by the controlled HTTP server in the HA smoke test.
 
 You do not need raw inverter data. Optionally use non-sensitive sensor readings
 from a working HA instance to tailor the fixture. Do not copy production account
@@ -206,33 +232,38 @@ bash scripts/ha-dev.sh simulator-check
 
 `simulator-check` performs two independent checks:
 
-1. Installs [dev/requirements-test.txt](dev/requirements-test.txt) **inside the
-   simulator container**, then runs seven standard-library unit tests against
-   the real `kostalpiko` parser. They cover identity, all sensor measurements,
-   live edits including zero production, authentication, unknown URLs,
-   malformed fixture handling, and fixture validation.
+1. Runs [dev/test_piko_client.py](dev/test_piko_client.py) inside HA with no
+   package installation. The 19 standard-library unittest cases cover five
+   layouts, identity, nested/optional tags, zero/placeholder readings, BA data,
+   malformed input, real HTTP auth, redirects/status errors, timeouts, oversized
+   pages, excessive nesting, live changes, connection loss, and recovery.
 2. Runs [dev/check_piko_homeassistant.py](dev/check_piko_homeassistant.py) inside
    HA with a temporary configuration directory. It completes the config flow
    against the running simulator, creates all 20 sensor entities, and asserts
-   that none are `unknown` or `unavailable`. It also verifies coordinator
-   refresh, unload/reload with the same values, and selecting four sensors
-   through options followed by reload. Unselected registered entities can
+   that none are `unknown` or `unavailable`. It also verifies original unique
+   IDs, coordinator refresh, unload/reload, and selecting four sensors through
+   options with automatic reload. A controlled second inverter tests wrong
+   credentials, repeated reloads, isolation, zero/missing BA, HTTP outage and
+   malformed-page unavailability/recovery, reauthentication, same-serial connection
+   changes, duplicate serial rejection, and missing-capability labels. Settings
+   bounds and diagnostics privacy are also asserted.
+   Unselected registered entities can
    remain as `unavailable` placeholders in HA. The temporary configuration is
    cleaned up; the running UI's entries and database are not changed.
 
-Expected results are seven passing unit tests and:
+Expected results are 19 passing unit tests and messages including:
 
 ```text
 PASS: config flow and all 20 sensor entities
 PASS: coordinator refresh preserves all sensor values
 PASS: unload and reload restore all sensor values
-PASS: options flow and reload select four working sensors
+PASS: options automatically reload four sensors and network settings
 ```
 
-Also test manually in the UI: changing selected sensors through options,
-reloading the integration, restarting HA, and observing updated fixture values.
-The automated checks do not cover a full process restart with persisted entries
-or automatic options application without a reload.
+Also test manually in the UI: changing selected sensors/network settings,
+reconfiguring the connection, downloading diagnostics, restarting HA, and
+observing updated fixture values. The package suite below additionally tests
+a full process restart with persisted entries.
 HA's usual warning that a custom integration is untested by Home Assistant is
 expected and is not a simulator failure.
 
@@ -244,10 +275,13 @@ bash scripts/ha-dev.sh simulator-stop
 bash scripts/ha-dev.sh simulator-start
 ```
 
-The upstream library can swallow communication errors and retain cached data.
-Consequently, stopping the simulator or returning HTTP 500 does **not** guarantee
-that sensors become unavailable. Record the observed behavior rather than
-assuming outage handling works. The simulator deliberately does not override it.
+The alpha's owned client raises on standard-page communication or parsing
+failures. The coordinator marks readings unavailable until a successful poll.
+Each page has a 15-second default total timeout (configurable from 5-120 seconds).
+A missing BA page (404 or a page without
+BA measurements) makes only BA sensors unavailable; other BA HTTP/parsing
+failures are logged. HTTP 401/403 on any page requests reauthentication.
+This intentionally changes 1.4.0's cached-reading behavior.
 
 This setup does not certify real firmware HTML variations, network timing,
 physical BA hardware behavior, other inverter layouts, or long-running energy
@@ -256,7 +290,8 @@ statistics. Real-device testing is still useful before release.
 ### Remaining verification and documentation gaps
 
 Older-version checks on October 20, 2026 used disposable containers without
-downgrading the persistent 2026.10.2 configuration:
+downgrading the persistent 2026.10.2 configuration. These results concern
+**1.4.0**, not the current alpha:
 
 - **HA 2021.12.0 / kostalpiko 0.6:** importing the unchanged integration fails
   with `ImportError: cannot import name 'UnitOfElectricCurrent' from
@@ -272,17 +307,74 @@ These are remaining items; they do not invalidate the passing 2026.10.2 checks:
 
 | Item | Current evidence / next step |
 | --- | --- |
-| Minimum supported HA version (resolved) | HACS now requires 2026.3.0 by maintainer decision on October 20, 2026, with the known options-selection failure documented above. 2026.10.2 remains the latest tested version and passes the expanded suite. Releases before 2026.3.0 are unsupported; testing does not establish the earliest technically compatible release. |
+| Minimum supported HA version (resolved) | HACS requires 2026.3.0. The current alpha passes on 2026.3.0 and 2026.10.2, including options selection. Releases before 2026.3.0 are unsupported. |
 | Real inverter on 2026.10.2 | Record model, firmware, BA presence, and results with physical hardware; do not publish credentials or serial numbers. |
-| Offline and recovery behavior | The library can retain cached readings. Test disconnected, unauthorized, and malformed responses through HA; verify stale-data handling before promising unavailable states. |
-| Zero / missing BA readings | Nonzero BA readings pass. The integration's zero-value fallback is a known issue; add HA-level zero and absent-BA regression cases before fixing it. |
-| Options application | Saving options followed by reload passes on 2026.10.2 but fails the four-active-sensors assertion on 2026.3.0. Applying changes automatically without reload is not established. |
-| Lifecycle isolation | A single entry passes unload/reload. Repeated reloads and multiple inverters need regression coverage for dispatcher cleanup and cross-entry signals. |
-| Live polling | Explicit coordinator refresh passes; changing the fixture through a timed HA polling cycle is not asserted by the automated HA smoke test. |
-| Energy statistics | Initial energy readings pass; long-term statistics, daily resets, and Energy dashboard behavior remain unverified. |
-| Installation path | Tests mount the source directly. Fresh HACS installation/update and manual installation have not been tested on 2026.10.2. |
-| Continuous integration | Tests run locally; no GitHub Actions workflow currently enforces them. |
-| Process restart | Manually checked with the existing simulator entry and browser; not yet part of the automated test command. |
+| Offline and recovery behavior | Alpha tests cover stopped HTTP server, status errors, timeout, malformed pages, HA unavailable/recovery, and credential reauthentication. Physical-network behavior still needs hardware validation. |
+| Zero / missing BA readings (resolved) | Numeric zeros and absent BA are asserted at the parser, HTTP client, and HA entity levels. |
+| Options application (resolved) | Saving selections and network settings reloads automatically on both supported test versions; no manual reload/update listener is used. |
+| Connection and diagnostics (resolved locally) | Same-serial changes, legacy/offline identity guards, duplicate rejection, and allowlisted diagnostic privacy pass automated tests. |
+| Lifecycle isolation (resolved) | Repeated reloads and two independent inverter entries pass; no global dispatcher remains. |
+| Live polling | Explicit refresh is automated. Actual scheduled polling was manually verified by stopping/restarting the simulator and observing all 20 browser sensors become unavailable and recover. Timed fixture edits are not asserted by the automated HA smoke test. |
+| Energy statistics | Actual HA recorder compiles deterministic history replays across a persisted 1.4.0-to-alpha upgrade, asserting daily resets, preserved sums, and hourly results. Long-running physical production and Energy dashboard UI remain unverified. |
+| Installation path | ZIP extraction and tests pass in clean HA containers without source mounts or kostalpiko. Fresh HACS installation/update remains unverified. |
+| Continuous integration (deferred) | Local checks only, intentionally deferred by the maintainer; no workflow added. |
+| Process restart (resolved locally) | Separate legacy/current processes share temporary storage and recorder DB; entry/device/entity IDs, custom names/IDs and disabled selections are asserted. |
+
+### Build and test the installable ZIP
+
+The packager needs only Python 3.14+ (no HA installation or third-party
+packages). Run it using your selected interpreter:
+The example assumes `.venv/bin/python` already exists; substitute your installed
+Python 3.14+ executable if using a different environment.
+
+```bash
+.venv/bin/python scripts/package-integration.py
+bash scripts/test-package.sh .local/dist/kostal-2.0.0-alpha.1.zip
+```
+
+The first command creates a ZIP and SHA256 sidecar in Git-ignored
+`.local/dist/`. It validates matching manifest/code versions and an empty
+requirements list; only integration source/JSON files and the repository
+license and English UI translations are included. The packager requires matching
+English translation/source strings. No credentials, test data, caches, or HA storage are
+packaged. Extract the ZIP into HA's `custom_components/` directory.
+
+The second command requires the development HA and simulator running. It
+starts disposable HA 2026.3.0 and 2026.10.2 containers sharing the simulator
+network, extracts the actual ZIP to temporary configuration, asserts
+`kostalpiko` is absent, compiles the source, and runs the unit and HA suites.
+The current-version tests run without pip installs. The additional upgrade test
+extracts actual 1.4.0 source from commit `0352657`, installing its historical
+`kostalpiko==0.6` requirement into a separate test-only target. It starts legacy
+and alpha HA processes in sequence against the same temporary storage and database;
+the alpha process does not include that target on its import path. The legacy
+phase therefore still needs PyPI access and the old wheel; current operation does
+not. These containers are removed after testing and do not modify the running
+HA configuration.
+
+The upgrade test uses the real integration, registries, recorder database and
+HA statistics engine. To avoid waiting for clock windows, it replays controlled
+historical state sequences at the sensor history query boundary. This verifies
+daily reset arithmetic and accumulated five-minute/hourly sums across the restart,
+not multi-day wall-clock behavior or the Energy dashboard frontend.
+
+### Local lint and type checks (no CI)
+
+```bash
+bash scripts/check-code.sh
+```
+
+This disposable HA 2026.3.0 container installs pinned developer-only Ruff and
+Pyright from [dev/requirements-dev.txt](dev/requirements-dev.txt), checks runtime
+integration imports/formatting and basic typing, and is then removed. Pyright uses
+HA's real source at `/usr/src/homeassistant` because editable-install import hooks
+are not understood by its static resolver. No missing-import errors are suppressed.
+Pyright also downloads a Node runtime if the image does not provide one.
+No developer tools or requirements are shipped in the integration ZIP.
+
+The package is an **alpha prerelease**, not a stable release. Validate it on real
+hardware before promoting it to stable. A production HA upgrade should always
+start with a backup; retain the previous integration directory for rollback.
 
 ## 7. Lifecycle and rebuilding
 
@@ -373,12 +465,16 @@ Keep these source files together when reproducing or maintaining the setup:
 - [dev/configuration.yaml](dev/configuration.yaml): first-start HA template.
 - [dev/piko_simulator.py](dev/piko_simulator.py): HTTP server and synthetic HTML.
 - [dev/piko-simulator.json](dev/piko-simulator.json): editable synthetic readings.
-- [dev/test_piko_simulator.py](dev/test_piko_simulator.py): real-library tests.
+- [dev/test_piko_client.py](dev/test_piko_client.py): owned parser and HTTP tests.
 - [dev/check_piko_homeassistant.py](dev/check_piko_homeassistant.py): disposable
   HA config-flow and entity smoke check.
-- [dev/requirements-test.txt](dev/requirements-test.txt): parser test dependency.
+- [scripts/package-integration.py](scripts/package-integration.py): ZIP and checksum builder.
+- [scripts/test-package.sh](scripts/test-package.sh): clean-container two-version package tests.
+- [dev/check_upgrade.py](dev/check_upgrade.py): persisted legacy upgrade and statistics replay.
+- [scripts/check-code.sh](scripts/check-code.sh), [pyproject.toml](pyproject.toml),
+  and [dev/requirements-dev.txt](dev/requirements-dev.txt): local lint/type tooling.
 - [custom_components/kostal/](custom_components/kostal/): integration under test.
-- [.gitignore](.gitignore): excludes local HA data and Python cache files.
+- [.gitignore](.gitignore): excludes local HA data, package artifacts, and Python caches.
 
 The containers are disposable; source files plus these instructions are enough
 to recreate the environment. Existing test accounts/history require a separate,

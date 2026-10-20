@@ -86,10 +86,8 @@ case "${1:-start}" in
         podman logs --follow --tail 100 "$simulator_name"
         ;;
     simulator-check)
-        podman exec "$simulator_name" python -m pip install \
-            --requirement /simulator/requirements-test.txt
-        podman exec "$simulator_name" python -m unittest discover \
-            --start-directory /simulator --pattern 'test_*.py' --verbose
+        podman exec -i "$container_name" python - \
+            < "$project_dir/dev/test_piko_client.py"
         podman exec -i "$container_name" python - \
             < "$project_dir/dev/check_piko_homeassistant.py"
         ;;
