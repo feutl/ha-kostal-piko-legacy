@@ -4,9 +4,11 @@ This document outlines planned improvements for the Kostal Piko Legacy integrati
 
 ## Current verification and open gaps
 
-### Self-contained client: 2.0.0-alpha.1 (October 20, 2026)
+### Self-contained client: 2.0.0
 
-**Not tested on real hardware.** This alpha is for maintainer/user hardware testing.
+The maintainer reports several weeks of trouble-free operation of 2.0.0-alpha.1
+on one physical inverter. Model, firmware, HA version and BA presence were not
+recorded; other hardware configurations remain unverified.
 
 - Removed the `kostalpiko` pip requirement and unused `piko_holder.py`.
 - Added an owned async client using HA's HTTP session and Python's HTML parser.
@@ -18,8 +20,8 @@ This document outlines planned improvements for the Kostal Piko Legacy integrati
   reloads, two entries, optional BA, outages, malformed responses, and recovery.
 - Built a prerelease ZIP and tested extraction in clean HA 2026.3.0 and 2026.10.2
   containers with no `kostalpiko` installed.
-- Physical inverter validation remains a release gate. The historical notes
-  and design snippets below are not current implementation instructions.
+- The historical notes and design snippets below are not current implementation
+  instructions.
 
 ### Completed locally for 2.0.0-alpha.1
 
@@ -35,8 +37,8 @@ This document outlines planned improvements for the Kostal Piko Legacy integrati
 - Real 1.4.0-to-alpha process restart tests preserving registry customizations,
   plus recorder daily-reset and hourly-statistics replay across persisted storage.
 
-These supersede the diagnostics/settings proposals below. Physical firmware,
-long-running production and the HACS delivery path still need maintainer testing.
+These supersede the diagnostics/settings proposals below. Other physical firmware,
+Energy dashboard behavior and the HACS delivery path still need testing.
 CI is deliberately deferred; all validation remains local.
 
 ### Historical 1.4.0 evidence
@@ -55,12 +57,12 @@ before implementing them.
 **Support policy:** Home Assistant 2026.3.0 is the minimum supported version
 and is declared in HACS. Older-version failures remain documented as evidence,
 not as a commitment to backport fixes.
-HA 2026.3.0's 1.4.0 options-selection failure is fixed in the alpha; HA 2026.10.2
-is the latest tested version, and both versions pass the alpha's expanded suite.
+HA 2026.3.0's 1.4.0 options-selection failure is fixed in the 2.0 alpha; HA
+2026.10.2 is the latest tested version, and both versions passed its expanded suite.
 
 ## Completed: Local Development Environment
 
-**Added:** October 20, 2026 (unreleased)
+**Added:** October 20, 2026 (included in 2.0.0)
 
 - Rootless Podman instance with Home Assistant 2026.10.2 and a localhost-only web port
 - Integration source mounted read-only; restart to test code changes without reinstalling
@@ -693,8 +695,8 @@ Track version changes:
 - **1.2.0** - Baseline release
 - **1.3.0** - Historical release (English-only, removed translations)
 - **1.3.1** - Released modernization and options-flow fixes
-- **1.4.0** - Current release; DataUpdateCoordinator implemented
-- **Unreleased** - Local simulator tooling and HA 2026.10.2 verification
+- **1.4.0** - DataUpdateCoordinator implemented
+- **2.0.0** - Self-contained client, local simulator tooling, and HA verification
 
 ---
 

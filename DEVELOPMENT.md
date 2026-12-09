@@ -26,11 +26,13 @@ The helper explicitly uses Podman; having Docker installed is not a substitute.
 No Podman API socket, Compose service, host Python environment, or host Python
 packages are needed.
 
-### Current alpha
+### 2.0 release and validation
 
-**NOT TESTED ON REAL HARDWARE.** Synthetic test success is not hardware certification.
+The maintainer reports that 2.0.0-alpha.1 ran without problems for several
+weeks on one physical inverter. Model, firmware, HA version and BA presence
+were not recorded. Other hardware configurations remain unverified.
 
-Integration **2.0.0-alpha.1** has no pip requirements. Its ZIP is tested in clean
+Integration **2.0.0** has no pip requirements. The alpha ZIP was tested in clean
 HA **2026.3.0** and **2026.10.2** containers with `kostalpiko` explicitly
 confirmed absent. The suite covers 19 parser/HTTP tests and HA config flow,
 20 sensors, original unique IDs, refresh, automatic options reload, settings bounds,
@@ -60,7 +62,7 @@ followed by reload passed without integration source changes.
 The existing simulator entry also survived a full HA process restart; the
 browser showed version 1.4.0, one device, 20 entities, and readings including
 3600 W current power and 12.5 kWh daily energy afterward.
-The HA image tag is pinned by default. The current alpha replaces that external
+The HA image tag is pinned by default. The 2.0 client replaces that external
 library with `custom_components/kostal/client.py`, using HA's `aiohttp` session
 and the standard-library HTML parser.
 
@@ -212,7 +214,7 @@ Fixture rules:
 For nighttime, set current power, all three AC phase powers, and string currents
 to zero, and set status to `"off"`. Adjust other fields as appropriate for your
 scenario; the simulator does not enforce electrical consistency between values.
-Zero BA readings are supported and covered by the alpha tests. Missing BA
+Zero BA readings are supported and covered by the client tests. Missing BA
 hardware is simulated by the controlled HTTP server in the HA smoke test.
 
 You do not need raw inverter data. Optionally use non-sensitive sensor readings
@@ -275,7 +277,7 @@ bash scripts/ha-dev.sh simulator-stop
 bash scripts/ha-dev.sh simulator-start
 ```
 
-The alpha's owned client raises on standard-page communication or parsing
+The owned client raises on standard-page communication or parsing
 failures. The coordinator marks readings unavailable until a successful poll.
 Each page has a 15-second default total timeout (configurable from 5-120 seconds).
 A missing BA page (404 or a page without
@@ -285,13 +287,13 @@ This intentionally changes 1.4.0's cached-reading behavior.
 
 This setup does not certify real firmware HTML variations, network timing,
 physical BA hardware behavior, other inverter layouts, or long-running energy
-statistics. Real-device testing is still useful before release.
+statistics. Further real-device testing remains useful.
 
 ### Remaining verification and documentation gaps
 
 Older-version checks on October 20, 2026 used disposable containers without
 downgrading the persistent 2026.10.2 configuration. These results concern
-**1.4.0**, not the current alpha:
+**1.4.0**, not the 2.0 client:
 
 - **HA 2021.12.0 / kostalpiko 0.6:** importing the unchanged integration fails
   with `ImportError: cannot import name 'UnitOfElectricCurrent' from
@@ -307,8 +309,8 @@ These are remaining items; they do not invalidate the passing 2026.10.2 checks:
 
 | Item | Current evidence / next step |
 | --- | --- |
-| Minimum supported HA version (resolved) | HACS requires 2026.3.0. The current alpha passes on 2026.3.0 and 2026.10.2, including options selection. Releases before 2026.3.0 are unsupported. |
-| Real inverter on 2026.10.2 | Record model, firmware, BA presence, and results with physical hardware; do not publish credentials or serial numbers. |
+| Minimum supported HA version (resolved) | HACS requires 2026.3.0. The 2.0 alpha passed on 2026.3.0 and 2026.10.2, including options selection. HA releases before 2026.3.0 are unsupported. |
+| Real inverter | The maintainer reports several weeks without problems on one inverter with the alpha; model, firmware, HA version and BA presence are not recorded. Further configurations need testing; do not publish credentials or serial numbers. |
 | Offline and recovery behavior | Alpha tests cover stopped HTTP server, status errors, timeout, malformed pages, HA unavailable/recovery, and credential reauthentication. Physical-network behavior still needs hardware validation. |
 | Zero / missing BA readings (resolved) | Numeric zeros and absent BA are asserted at the parser, HTTP client, and HA entity levels. |
 | Options application (resolved) | Saving selections and network settings reloads automatically on both supported test versions; no manual reload/update listener is used. |
@@ -329,7 +331,7 @@ Python 3.14+ executable if using a different environment.
 
 ```bash
 .venv/bin/python scripts/package-integration.py
-bash scripts/test-package.sh .local/dist/kostal-2.0.0-alpha.1.zip
+bash scripts/test-package.sh .local/dist/kostal-2.0.0.zip
 ```
 
 The first command creates a ZIP and SHA256 sidecar in Git-ignored
@@ -346,8 +348,8 @@ network, extracts the actual ZIP to temporary configuration, asserts
 The current-version tests run without pip installs. The additional upgrade test
 extracts actual 1.4.0 source from commit `0352657`, installing its historical
 `kostalpiko==0.6` requirement into a separate test-only target. It starts legacy
-and alpha HA processes in sequence against the same temporary storage and database;
-the alpha process does not include that target on its import path. The legacy
+and current HA processes in sequence against the same temporary storage and database;
+the current process does not include that target on its import path. The legacy
 phase therefore still needs PyPI access and the old wheel; current operation does
 not. These containers are removed after testing and do not modify the running
 HA configuration.
@@ -372,9 +374,8 @@ are not understood by its static resolver. No missing-import errors are suppress
 Pyright also downloads a Node runtime if the image does not provide one.
 No developer tools or requirements are shipped in the integration ZIP.
 
-The package is an **alpha prerelease**, not a stable release. Validate it on real
-hardware before promoting it to stable. A production HA upgrade should always
-start with a backup; retain the previous integration directory for rollback.
+A production HA upgrade should always start with a backup; retain the previous
+integration directory for rollback.
 
 ## 7. Lifecycle and rebuilding
 

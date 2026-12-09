@@ -37,7 +37,7 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
-__version__ = "2.0.0-alpha.1"
+__version__ = "2.0.0"
 VERSION = __version__
 type KostalConfigEntry = ConfigEntry[KostalDataUpdateCoordinator]
 

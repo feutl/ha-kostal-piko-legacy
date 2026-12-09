@@ -5,10 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0] - 2026-12-09
+
+### Changed
+- Promoted the self-contained client from 2.0.0-alpha.1 to a stable release.
+  See the alpha notes below for the changes from 1.4.0, including the minimum
+  Home Assistant version of 2026.3.0 and upgrade considerations.
+- The maintainer reports several weeks of trouble-free operation of the alpha
+  on one physical inverter. Model, firmware, HA version and BA configuration
+  were not recorded; other hardware and firmware remain unverified.
+
 ## [2.0.0-alpha.1] - 2026-10-20
 
-> **Alpha prerelease: NOT TESTED ON REAL HARDWARE.** Verification uses synthetic
-> inverter responses and local HA containers only. Back up before installing.
+> At the October 20 alpha release, verification used synthetic inverter responses
+> and local HA containers only. Subsequent physical-inverter feedback is recorded
+> under 2.0.0 above.
 
 ### Changed
 - Replaced `kostalpiko` with an integration-owned async HTTP client and Python
@@ -25,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added credential reauthentication, 19 parser/HTTP tests, expanded HA fault and
   lifecycle tests, a ZIP/checksum builder, and clean-container package matrix
 - Packaged alpha tested on HA 2026.3.0 and 2026.10.2 without `kostalpiko`
-  installed; physical-inverter validation remains required before stable release
+  installed; physical-inverter validation had not yet been reported at that time
 - Existing development entry upgraded from 1.4.0 to the prerelease and checked in the
   browser after restart: same device ID, 20 entities, and expected readings
 - Real simulator stop/start verified unavailable and recovery states through

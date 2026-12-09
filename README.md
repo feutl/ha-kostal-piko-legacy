@@ -23,16 +23,15 @@ This custom component integrates Kostal Piko inverters with Home Assistant, prov
 
 ## Version
 
-Stable release: **1.4.0**. The **2.0.0-alpha.1** prerelease replaces the external
-inverter package.
-
-> **Alpha: NOT TESTED ON REAL HARDWARE.** Only synthetic inverter and automated
-> Home Assistant tests have been run. Back up Home Assistant before installing;
-> use this prerelease for testing, not as a certified production release.
+**2.0.0** is the stable release of the self-contained inverter client. The
+maintainer reports that 2.0.0-alpha.1 has run without problems for several weeks
+on one physical inverter. Its model, firmware, Home Assistant version and BA
+configuration were not recorded; this is not a guarantee for other hardware.
+Back up Home Assistant before upgrading.
 
 See [CHANGELOG.md](CHANGELOG.md) for version history and changes.
 
-**What's New in 2.0.0-alpha.1:**
+**What's New in 2.0.0:**
 - Integration-owned async inverter client; no separate pip requirements
 - Python standard-library HTML parsing for five legacy string/phase layouts
 - Fresh readings and explicit unavailable states after failed standard-page polls
@@ -54,15 +53,16 @@ See [CHANGELOG.md](CHANGELOG.md) for version history and changes.
 the latest stable release checked on October 20, 2026. No integration code
 changes were needed.
 
-**2.0.0-alpha.1** passes the packaged-integration test suite on **2026.3.0**
+**2.0.0-alpha.1** passed the packaged-integration test suite on **2026.3.0**
 and **2026.10.2**, in fresh HA containers without `kostalpiko` installed:
 19 parser/HTTP tests plus HA config flow, all 20 sensors, identity preservation,
 refresh, automatic options reload, connection reconfiguration, redacted diagnostics,
 two-inverter isolation, zero/missing BA, HTTP outage and malformed-page recovery,
 and reauthentication. Separate-process 1.4.0-to-alpha upgrade tests preserve
 registry customizations and replay recorder daily-reset/hourly statistics.
-Real-device firmware
-testing is still required before publishing a stable release.
+The maintainer also reports several weeks of trouble-free operation on one
+physical inverter. Other firmware variants and hardware configurations remain
+unverified.
 
 The minimum supported HA version is now **2026.3.0**, replacing the historical
 2021.12.0 requirement. Older HA versions are no longer supported; upgrade HA
@@ -73,13 +73,14 @@ before installing this repository update. Future HA releases still need testing.
 | 2026.10.2 | 1.4.0 | Configuration validation; seven parser tests; all 20 sensors; coordinator refresh; unload/reload; options selection followed by reload; existing simulator entry restored after HA restart and checked in the browser |
 | 2026.3.0 | 1.4.0 | Initial 20 sensors, refresh, and unload/reload pass; expanded options test fails because selecting four sensors still leaves 20 active readings |
 | 2021.12.0 | 1.4.0 | Fails integration import: `UnitOfElectricCurrent` is absent from `homeassistant.const` |
-| Other versions | 1.4.0 | Not established by these tests; the HACS minimum alone does not certify compatibility |
+| 2026.3.0 and 2026.10.2 | 2.0.0-alpha.1 | Packaged simulator and upgrade tests pass as described above |
+| Other versions | All | Not established by these tests; the HACS minimum alone does not certify compatibility |
 
 The 1.4.0 tests used `kostalpiko` 0.6 and synthetic three-string, three-phase inverter
 HTML, including BA readings. Those historical checks did not certify outage
-detection or multiple inverters; the alpha adds synthetic regression coverage
-for both. Real firmware variations and long-running energy statistics remain
-unverified. See [DEVELOPMENT.md](DEVELOPMENT.md#remaining-verification-and-documentation-gaps)
+detection or multiple inverters; 2.0 adds synthetic regression coverage
+for both. Other firmware variations and physical Energy dashboard statistics
+remain unverified. See [DEVELOPMENT.md](DEVELOPMENT.md#remaining-verification-and-documentation-gaps)
 for the remaining verification gaps.
 The 2021.12.0 test stopped at the import failure, before sensor setup.
 
@@ -106,16 +107,14 @@ If your web interface looks different, this integration may not work with your i
 6. Click "Install"
 7. Restart Home Assistant
 
-For **2.0.0-alpha.1**, enable **Show beta versions** in HACS's download/version
-dialog (the name also covers alpha prereleases), select **2.0.0-alpha.1**, download,
-and restart HA. If it is not offered, use the manual release ZIP below.
-The actual HACS installation/update path has not yet been verified.
+Select **2.0.0** and restart HA. The actual HACS installation/update path has
+not yet been verified; if the release is not offered, use the manual ZIP below.
 
-### Manual alpha package
+### Manual package
 
 Back up HA first. Download the ZIP and checksum from the
-[v2.0.0-alpha.1 release](https://github.com/feutl/ha-kostal-piko-legacy/releases/tag/v2.0.0-alpha.1).
-Extract `kostal-2.0.0-alpha.1.zip` into
+[v2.0.0 release](https://github.com/feutl/ha-kostal-piko-legacy/releases/tag/v2.0.0).
+Verify the SHA256 checksum and extract `kostal-2.0.0.zip` into
 `<config>/custom_components/`, producing `custom_components/kostal/manifest.json`.
 Replace the old `kostal` directory rather than nesting the new directory inside
 it, then restart HA. Existing entries and sensor IDs are retained; do not delete
@@ -123,9 +122,7 @@ and recreate the integration. The old `kostalpiko` package may remain installed
 but is no longer imported or needed; do not manually uninstall shared packages
 from a production HA environment.
 
-The alpha has **not been tested on real hardware**. Hardware validation is required
-before a stable release. Keep a
-backup of the old integration directory if you need to roll back. Legacy entries
+Keep a backup of the old integration directory if you need to roll back. Legacy entries
 adopt their existing inverter serial as the config-entry identifier; entity and
 device identifiers and the config-entry version remain unchanged.
 
@@ -155,7 +152,7 @@ Open **Settings > Devices & Services > Kostal Piko (Legacy)**, choose
 The integration reloads automatically; no separate reload is required.
 Previously registered sensors that are
 no longer selected may remain listed as unavailable.
-The 1.4.0 options-selection failure on HA 2026.3.0 is fixed in 2.0.0-alpha.1;
+The 1.4.0 options-selection failure on HA 2026.3.0 is fixed since 2.0.0-alpha.1;
 the four-sensor selection check now passes on both tested HA versions.
 
 ### Changing the inverter address or credentials
@@ -211,7 +208,7 @@ but coordinator updates do not overlap.
 - Ensure your inverter's web interface is enabled
 
 ### BA Sensors Unavailable
-Only select BA readings if the optional hardware is installed. In 2.0.0-alpha.1,
+Only select BA readings if the optional hardware is installed. In 2.0.0,
 a missing BA page or malformed BA data makes only the BA sensors unavailable;
 valid zero readings stay numeric zero. A non-404 BA request or parsing failure
 is logged. Authentication rejection on any page triggers reauthentication.
@@ -222,7 +219,7 @@ missing; that fallback has been removed.
 - Check Home Assistant logs for errors
 - Verify network connectivity to the inverter
 - Ensure the inverter is online and producing power
-- In 2.0.0-alpha.1, failed or malformed standard-page polls make sensors
+- In 2.0.0, failed or malformed standard-page polls make sensors
   unavailable; fresh data restores them on a subsequent successful poll.
 - Requests time out after 15 seconds per page. The client does not follow
   redirects; configure the inverter's direct URL.
@@ -234,7 +231,7 @@ access tokens, or a complete HA configuration/storage directory.
 
 ## Dependencies
 
-Starting with 2.0.0-alpha.1, the inverter client and HTML parser are maintained
+Starting with 2.0.0, the inverter client and HTML parser are maintained
 in this repository. The manifest has an empty `requirements` list: it no longer
 downloads `kostalpiko` or adds a direct dependency on `requests` or `lxml`.
 

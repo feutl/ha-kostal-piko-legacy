@@ -2,12 +2,10 @@
 
 This document outlines the correct process for creating releases of the Kostal Piko Legacy integration.
 
-## Self-contained client alpha
+## Self-contained client 2.0.0
 
-The `feature/self-contained-inverter-client` branch changes runtime behavior
-and prepares **2.0.0-alpha.1** in both version files. Unlike the earlier
-documentation-only update, this warrants a new version when published.
-Do not overwrite or retag 1.4.0.
+**2.0.0** promotes the self-contained client from 2.0.0-alpha.1. Do not
+overwrite or retag 1.4.0 or the alpha.
 
 Before publishing:
 
@@ -17,12 +15,11 @@ Before publishing:
 - Check persisted upgrade/recorder tests, custom entity/device IDs, automatic
   options reload, reconfiguration, diagnostics privacy, BA zero and missing values,
   outage/recovery, and reauthentication.
-- Record a real-inverter test (model/firmware and BA presence, without serial
-  or credentials) before promoting to stable.
-- Follow the ordered release checklist below; use a prerelease tag and
-  `--prerelease` for the alpha. Attach the generated ZIP and checksum.
-- Put **NOT TESTED ON REAL HARDWARE** prominently in release notes; alpha is for
-  hardware validation, not a production certification.
+- Note the maintainer's report of several weeks without problems on one physical
+  inverter running the alpha. Model, firmware, HA version and BA presence were
+  not recorded; do not imply broader hardware validation.
+- Follow the ordered release checklist below for a stable release, without
+  `--prerelease`. Attach the generated ZIP and checksum.
 - Explain that standard-page failures now report unavailable, optional BA may
   independently be unavailable, redirects are not followed, settings reload
   automatically, and legacy entries adopt their existing serial as entry unique ID.
